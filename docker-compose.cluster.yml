@@ -2,6 +2,8 @@
 x-node: &node
   image: huchengsheng/redis:8.12.2
   pull_policy: never
+  # Only for this isolated network. Never publish the plaintext cluster bus.
+  command: ["--cluster-bus-port-protected-mode", "no"]
   restart: unless-stopped
   stop_grace_period: 1m
 
@@ -113,6 +115,7 @@ services:
 
 networks:
   default:
+    internal: true
     ipam:
       config:
         - subnet: "${REDIS_CLUSTER_SUBNET_PREFIX:-172.29.93}.0/24"
