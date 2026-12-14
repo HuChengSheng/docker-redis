@@ -2,7 +2,7 @@
 
 [简体中文](README_zh.md) · [Build status](https://github.com/HuChengSheng/docker-redis/actions/workflows/build.yml) · [Release checklist](maintenance/RELEASE.md)
 
-Run Redis **7.4.12** on Linux AMD64 or ARM64 alongside [docker-gitlab](https://github.com/HuChengSheng/docker-gitlab) and [docker-postgresql](https://github.com/HuChengSheng/docker-postgresql). The image pins the [official Redis image](https://hub.docker.com/_/redis) by digest and keeps its non-root server, `/data` volume and command-line interface.
+Run Redis **7.2.17** on Linux AMD64 or ARM64 alongside [docker-gitlab](https://github.com/HuChengSheng/docker-gitlab) and [docker-postgresql](https://github.com/HuChengSheng/docker-postgresql). The image pins the [official Redis image](https://hub.docker.com/_/redis) by digest and keeps its non-root server, `/data` volume and command-line interface.
 
 **Network safety** — GitLab's default client connects without a password. Keep Redis on a trusted Docker network. Anyone who can reach port 6379 can read and modify data. Neither Compose example publishes this port.
 
@@ -52,7 +52,7 @@ These variables apply to the Redis service in the standalone Compose file. Comma
 Check out both repositories side by side. If you already run docker-gitlab, use its existing checkout and Compose project name so Docker reuses the same volume. Back up the volume first and plan for a Redis restart. On a new GitLab installation, set the GitLab secrets and database password in the base Compose configuration before starting the full stack.
 
 ```sh
-git clone https://github.com/HuChengSheng/docker-redis.git
+git clone --branch 7.2 https://github.com/HuChengSheng/docker-redis.git
 git clone https://github.com/HuChengSheng/docker-gitlab.git
 make -C docker-redis build
 cd docker-gitlab

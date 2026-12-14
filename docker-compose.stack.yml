@@ -4,5 +4,5 @@ services:
   redis:
     build:
       target: stack
-    image: huchengsheng/redis:7.4.12-stack
+    image: huchengsheng/redis:7.2.17-stack
     pull_policy: build

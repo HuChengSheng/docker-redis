@@ -1,7 +1,7 @@
 services:
   redis:
     build: .
-    image: huchengsheng/redis:7.4.12
+    image: huchengsheng/redis:7.2.17
     environment:
       REDIS_MODULES: "${REDIS_MODULES:-}"
       REDIS_MAXMEMORY: "${REDIS_MAXMEMORY:-}"
