@@ -2,7 +2,7 @@
 services:
   redis:
     image: huchengsheng/redis:8.12.2
-    pull_policy: never
+    pull_policy: missing
     stop_grace_period: 1m
   gitlab:
     depends_on:
