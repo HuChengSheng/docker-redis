@@ -9,11 +9,12 @@ RUN cd /usr/local/lib/redis && mv modules optional && mkdir modules \
  && for file in rejson redisearch redisbloom redistimeseries; do test -s "optional/$file.so" || exit 1; done
 
 COPY --chmod=644 runtime/redis.conf /usr/local/etc/redis.conf
+COPY --chmod=755 runtime/redis-* /usr/local/bin/
 COPY --chmod=755 entrypoint.sh /usr/local/bin/gitlab-redis-entrypoint
 
 # The official image provides /data, EXPOSE 6379 and the redis user.
 HEALTHCHECK --interval=5s --timeout=3s --start-period=10s --retries=6 \
-  CMD redis-cli --raw ping | grep -qx PONG
+  CMD redis-admin --raw ping | grep -qx PONG
 
 ENTRYPOINT ["gitlab-redis-entrypoint"]
 CMD ["redis-server"]

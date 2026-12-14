@@ -1,0 +1,126 @@
+# No host ports. Use a separate project name and volumes for each topology.
+x-node: &node
+  image: huchengsheng/redis:8.12.2
+  pull_policy: never
+  restart: unless-stopped
+  stop_grace_period: 1m
+
+x-auth: &auth
+  REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
+  REDIS_PASSWORD_FILE: "${REDIS_PASSWORD_FILE:-}"
+
+x-data: &data
+  <<: *auth
+  REDIS_MODULES: "${REDIS_MODULES:-}"
+  REDIS_MAXMEMORY: "${REDIS_MAXMEMORY:-}"
+  REDIS_MAXMEMORY_POLICY: "${REDIS_MAXMEMORY_POLICY:-}"
+  REDIS_APPENDONLY: "${REDIS_APPENDONLY:-}"
+  REDIS_LOGLEVEL: "${REDIS_LOGLEVEL:-}"
+  REDIS_MODE: cluster
+  REDIS_CLUSTER_NODE_TIMEOUT: "${REDIS_CLUSTER_NODE_TIMEOUT:-5000}"
+
+services:
+  redis-1:
+    <<: *node
+    build: .
+    environment:
+      <<: *data
+      REDIS_ANNOUNCE_HOST: "${REDIS_CLUSTER_SUBNET_PREFIX:-172.29.93}.11"
+    networks:
+      default:
+        ipv4_address: "${REDIS_CLUSTER_SUBNET_PREFIX:-172.29.93}.11"
+    volumes:
+      - cluster-redis-1:/data
+
+  redis-2:
+    <<: *node
+    environment:
+      <<: *data
+      REDIS_ANNOUNCE_HOST: "${REDIS_CLUSTER_SUBNET_PREFIX:-172.29.93}.12"
+    networks:
+      default:
+        ipv4_address: "${REDIS_CLUSTER_SUBNET_PREFIX:-172.29.93}.12"
+    volumes:
+      - cluster-redis-2:/data
+
+  redis-3:
+    <<: *node
+    environment:
+      <<: *data
+      REDIS_ANNOUNCE_HOST: "${REDIS_CLUSTER_SUBNET_PREFIX:-172.29.93}.13"
+    networks:
+      default:
+        ipv4_address: "${REDIS_CLUSTER_SUBNET_PREFIX:-172.29.93}.13"
+    volumes:
+      - cluster-redis-3:/data
+
+  redis-4:
+    <<: *node
+    environment:
+      <<: *data
+      REDIS_ANNOUNCE_HOST: "${REDIS_CLUSTER_SUBNET_PREFIX:-172.29.93}.14"
+    networks:
+      default:
+        ipv4_address: "${REDIS_CLUSTER_SUBNET_PREFIX:-172.29.93}.14"
+    volumes:
+      - cluster-redis-4:/data
+
+  redis-5:
+    <<: *node
+    environment:
+      <<: *data
+      REDIS_ANNOUNCE_HOST: "${REDIS_CLUSTER_SUBNET_PREFIX:-172.29.93}.15"
+    networks:
+      default:
+        ipv4_address: "${REDIS_CLUSTER_SUBNET_PREFIX:-172.29.93}.15"
+    volumes:
+      - cluster-redis-5:/data
+
+  redis-6:
+    <<: *node
+    environment:
+      <<: *data
+      REDIS_ANNOUNCE_HOST: "${REDIS_CLUSTER_SUBNET_PREFIX:-172.29.93}.16"
+    networks:
+      default:
+        ipv4_address: "${REDIS_CLUSTER_SUBNET_PREFIX:-172.29.93}.16"
+    volumes:
+      - cluster-redis-6:/data
+
+  cluster-init:
+    <<: *node
+    restart: "no"
+    environment:
+      <<: *auth
+      REDIS_CLUSTER_REPLICAS: "1"
+    healthcheck:
+      disable: true
+    depends_on:
+      redis-1: {condition: service_healthy}
+      redis-2: {condition: service_healthy}
+      redis-3: {condition: service_healthy}
+      redis-4: {condition: service_healthy}
+      redis-5: {condition: service_healthy}
+      redis-6: {condition: service_healthy}
+    command:
+      - redis-cluster-init
+      - "${REDIS_CLUSTER_SUBNET_PREFIX:-172.29.93}.11"
+      - "${REDIS_CLUSTER_SUBNET_PREFIX:-172.29.93}.12"
+      - "${REDIS_CLUSTER_SUBNET_PREFIX:-172.29.93}.13"
+      - "${REDIS_CLUSTER_SUBNET_PREFIX:-172.29.93}.14"
+      - "${REDIS_CLUSTER_SUBNET_PREFIX:-172.29.93}.15"
+      - "${REDIS_CLUSTER_SUBNET_PREFIX:-172.29.93}.16"
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: "${REDIS_CLUSTER_SUBNET_PREFIX:-172.29.93}.0/24"
+
+volumes:
+  cluster-redis-1:
+  cluster-redis-2:
+  cluster-redis-3:
+  cluster-redis-4:
+  cluster-redis-5:
+  cluster-redis-6:

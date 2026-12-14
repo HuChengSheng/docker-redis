@@ -3,6 +3,8 @@ services:
     build: .
     image: huchengsheng/redis:8.12.2
     environment:
+      REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
+      REDIS_PASSWORD_FILE: "${REDIS_PASSWORD_FILE:-}"
       REDIS_MODULES: "${REDIS_MODULES:-}"
       REDIS_MAXMEMORY: "${REDIS_MAXMEMORY:-}"
       REDIS_MAXMEMORY_POLICY: "${REDIS_MAXMEMORY_POLICY:-}"
