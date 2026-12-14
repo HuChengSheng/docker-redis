@@ -61,7 +61,7 @@ docker compose -p ha -f docker-compose.sentinel.yml exec -T sentinel-1 redis-adm
 docker compose -p ha -f docker-compose.sentinel.yml exec -T sentinel-1 redis-admin sentinel get-master-addr-by-name mymaster
 ```
 
-Connect Sentinel-aware clients to `sentinel-1:26379,sentinel-2:26379,sentinel-3:26379` with group `REDIS_SENTINEL_MASTER_NAME` (default `mymaster`). Use the configured name in the checks. Sentinel port 26379 serves discovery. Send writes to the elected Redis endpoint on port 6379. The [GitLab integration](https://github.com/HuChengSheng/docker-gitlab/blob/feature/redis-sentinel/README.md#redis-sentinel) configures native discovery.
+Connect Sentinel-aware clients to `sentinel-1:26379,sentinel-2:26379,sentinel-3:26379` with group `REDIS_SENTINEL_MASTER_NAME` (default `mymaster`). Use the configured name in the checks. Sentinel port 26379 serves discovery. Send writes to the elected Redis endpoint on port 6379. The [GitLab integration](https://github.com/HuChengSheng/docker-gitlab/blob/master/README.md#redis-sentinel) configures native discovery.
 
 The example uses `REDIS_SENTINEL_QUORUM=2`, `REDIS_SENTINEL_DOWN_AFTER=5000` and `REDIS_SENTINEL_FAILOVER_TIMEOUT=60000` (times in milliseconds). Each Sentinel persists its identity, peers, epochs and current primary. At startup the data nodes consult `REDIS_SENTINEL_HOSTS` and wait for two matching answers before assuming a role. `REDIS_ANNOUNCE_HOST` must match the stable address reported by Sentinel. The initial service name can refer to a replica after failover. Preserve all six volumes and the group name across restarts.
 
@@ -120,30 +120,26 @@ These variables apply to the Redis service in the standalone Compose file. Comma
 
 ## Use with GitLab
 
-Check out both repositories side by side. If you already run docker-gitlab, use its existing checkout and Compose project name so Docker reuses the same volume. Back up the volume first and plan for a Redis restart. On a new GitLab installation, set the GitLab secrets and database password in the base Compose configuration before starting the full stack.
+For a new deployment use [docker-gitlab](https://github.com/HuChengSheng/docker-gitlab/blob/master/docker-compose.yml) with Docker Compose 2.30 or later. It already selects `huchengsheng/redis:7.4.12` and [PostgreSQL 18.7](https://github.com/HuChengSheng/docker-postgresql/tree/18). Set the GitLab keys and matching database passwords before starting. Run these commands from the GitLab checkout.
 
 ```sh
-git clone https://github.com/HuChengSheng/docker-redis.git
-git clone https://github.com/HuChengSheng/docker-gitlab.git
-make -C docker-redis build
-cd docker-gitlab
-docker compose -f docker-compose.yml -f ../docker-redis/docker-compose.gitlab.yml up -d --wait redis
-docker compose exec -T redis redis-cli ping
+docker compose config --images
+docker compose up -d --wait redis postgresql
+docker compose exec -T redis redis-admin ping
+docker compose up -d gitlab
 ```
 
-Expect `PONG`. Start the full stack with the same pair of files. Keep both `-f` options on subsequent `up` commands.
+Expect `PONG`. The default connection uses `REDIS_HOST=redis`, `REDIS_PORT=6379` and `REDIS_DB_NUMBER=0` on a private network. GitLab waits for the Redis health check. Keep `noeviction` for queues. Do not use Redis Cluster with GitLab.
+
+For a legacy checkout or an explicit version test, place this repository next to docker-gitlab. The optional [override](docker-compose.gitlab.yml) selects `huchengsheng/redis:7.4.12` from this branch. It uses a local image if present and pulls it otherwise. Check compatibility first. Use an isolated volume to test a different series. Keep both files on subsequent commands.
 
 ```sh
-docker compose -f docker-compose.yml -f ../docker-redis/docker-compose.gitlab.yml up -d
+docker compose -f docker-compose.yml -f ../docker-redis/docker-compose.gitlab.yml config --images
 ```
 
-The [override](docker-compose.gitlab.yml) selects the locally built image and makes GitLab wait for Redis health. It preserves the existing `redis-data:/data` mount, PostgreSQL dependency and GitLab settings. No edits to either companion repository are required.
+For migration, retain the Compose project name and `redis-data:/data`. Check the original server version, volume and persistence mode. Back up and restore on a copy before replacing a container. An older example may have mounted `/var/lib/redis` while the data lived in an anonymous volume at `/data`. Never downgrade existing data in place.
 
-| GitLab environment variable | Value |
-| --- | --- |
-| `REDIS_HOST` | `redis` |
-| `REDIS_PORT` | `6379` |
-| `REDIS_DB_NUMBER` | `0` (default) |
+For authentication and failover use the [GitLab Sentinel guide](https://github.com/HuChengSheng/docker-gitlab/tree/master#redis-sentinel). The 19.4.12, 19.5.10 and 19.6.3 images predate [PR #13](https://github.com/HuChengSheng/docker-gitlab/pull/13). The Sentinel overlay builds an updated client and starts a separate set of volumes. It does not migrate existing keys.
 
 ## Run Redis alone
 
@@ -160,7 +156,7 @@ docker compose down
 
 - [redis.conf](runtime/redis.conf) sets `noeviction` to protect Sidekiq jobs. Monitor memory usage. Redis can reject writes when a configured memory limit is reached.
 - Redis saves `/data/dump.rdb` after 900 seconds with one change, 300 seconds with 100 changes, or 60 seconds with 10,000 changes. A crash can lose writes since the last snapshot. Normal shutdown saves pending changes. Allow enough time for large datasets.
-- The defaults support GitLab's stock `redis:7` RDB volume. If you use AOF, a custom data directory or a newer Redis version, check [persistence and migration](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/) before switching. Starting with the wrong persistence mode can load stale or empty data. Never run two servers against the same volume. `docker compose down -v` deletes project volumes.
+- Check RDB compatibility before migrating from the former `redis:7` image. If you use AOF, a custom data directory or a newer Redis version, check [persistence and migration](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/) before switching. Starting with the wrong persistence mode can load stale or empty data. Never run two servers against the same volume. `docker compose down -v` deletes project volumes.
 - Pass options such as `command: ["--loglevel", "notice"]` to override individual defaults. A custom `redis-server /path/to/redis.conf` replaces the bundled configuration. Adjust the health check and clients if you change the port.
 
 ## Test and publish
