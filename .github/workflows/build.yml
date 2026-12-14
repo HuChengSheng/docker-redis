@@ -24,9 +24,10 @@ jobs:
       - name: Validate release tag
         if: github.ref_type == 'tag'
         run: bash scripts/check-release.sh "$GITHUB_REF_NAME"
-      - run: shellcheck entrypoint.sh scripts/*.sh
+      - run: shellcheck -x entrypoint.sh runtime/redis-* scripts/*.sh
       - run: make test
       - run: make test-modules
+      - run: make test-topologies
 
   publish:
     if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'HuChengSheng/docker-redis'

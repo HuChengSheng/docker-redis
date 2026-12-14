@@ -1,0 +1,173 @@
+#!/bin/bash
+# Shared by PID 1, redis-admin and the cluster initializer.
+set -euo pipefail
+fail() { echo "docker-redis: $*" >&2; exit 1; }
+
+read_secret() {
+    local key=$1 file_var=$1_FILE value=${!1:-}
+    if [[ -n ${!file_var:-} ]]; then
+        [[ -z $value ]] || fail "Set only one of $key and $file_var"
+        [[ -r ${!file_var} ]] || fail "Cannot read $file_var"
+        value=$(cat -- "${!file_var}")
+        [[ -n $value ]] || fail "Empty $file_var"
+    fi
+    [[ $value != *[[:cntrl:]]* ]] || fail "Control character in $key"
+    printf -v "$key" '%s' "$value"
+}
+
+# Quote a single redis.conf argument, including spaces, backslashes and quotes.
+quoted() {
+    local text=${1//\\/\\\\}
+    printf '"%s"' "${text//\"/\\\"}"
+}
+
+number() { [[ $1 =~ ^[1-9][0-9]{0,8}$ ]] || fail "Invalid $2"; }
+port() { number "$1" port; (( $1 <= 65535 )) || fail "Invalid port"; }
+host() { [[ $1 =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ ]] || fail "Invalid host or group name"; }
+
+mode=${REDIS_MODE:-standalone}
+read_secret REDIS_PASSWORD
+read_secret REDIS_PRIMARY_PASSWORD
+primary_password=${REDIS_PRIMARY_PASSWORD:-$REDIS_PASSWORD}
+group=${REDIS_SENTINEL_MASTER_NAME:-mymaster}
+primary=${REDIS_PRIMARY_HOST:-}
+primary_port=${REDIS_PRIMARY_PORT:-6379}
+announce=${REDIS_ANNOUNCE_HOST:-}
+quorum=${REDIS_SENTINEL_QUORUM:-2}
+
+cli() {
+    if [[ -n $REDIS_PASSWORD ]]; then
+        REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli --no-auth-warning "$@"
+    else
+        redis-cli "$@"
+    fi
+}
+
+# Discover the elected primary every time a data container starts. Never
+# promote the original seed on its own after a failover or a full restart.
+discover_primary() {
+    local node reply address remote_port endpoint
+    local -a peers
+    local -A votes
+    IFS=, read -ra peers <<< "$REDIS_SENTINEL_HOSTS"
+    number "$quorum" REDIS_SENTINEL_QUORUM
+    host "$announce"
+    host "$group"
+    (( quorum <= ${#peers[@]} )) || fail "Too few Sentinel endpoints"
+    for node in "${peers[@]}"; do
+        host "${node%:*}"
+        port "${node##*:}"
+        [[ $node == *:* && -z ${votes[$node]:-} ]] || fail "Invalid or duplicate Sentinel endpoint"
+        votes[$node]=1
+    done
+    for _ in {1..30}; do
+        votes=()
+        for node in "${peers[@]}"; do
+            if ! reply=$(REDISCLI_AUTH="$REDIS_PASSWORD" timeout 2 redis-cli --no-auth-warning --raw \
+                -h "${node%:*}" -p "${node##*:}" SENTINEL get-master-addr-by-name "$group" 2>/dev/null); then
+                continue
+            fi
+            [[ $reply == *$'\n'* ]] || continue
+            address=${reply%$'\n'*}
+            remote_port=${reply##*$'\n'}
+            host "$address"
+            port "$remote_port"
+            endpoint="$address:$remote_port"
+            votes[$endpoint]=$((${votes[$endpoint]:-0}+1))
+            if [[ ${votes[$endpoint]} -ge $quorum ]]; then
+                primary=$address
+                primary_port=$remote_port
+                mode=replica
+                if [[ $primary == "$announce" ]]; then mode=primary; fi
+                return
+            fi
+        done
+        sleep 1
+    done
+    fail "No agreement from Sentinels. Refusing to assume the initial role"
+}
+
+start_sentinel() {
+    local state=/data/sentinel.conf tmp down=${REDIS_SENTINEL_DOWN_AFTER:-5000}
+    local failover=${REDIS_SENTINEL_FAILOVER_TIMEOUT:-60000}
+    host "$group"; host "$primary"; port "$primary_port"
+    number "$quorum" REDIS_SENTINEL_QUORUM
+    number "$down" REDIS_SENTINEL_DOWN_AFTER
+    number "$failover" REDIS_SENTINEL_FAILOVER_TIMEOUT
+    [[ -z $announce ]] || host "$announce"
+    [[ -z ${REDIS_MODULES:-} ]] || fail "Only data nodes load modules"
+    [[ ! -e /data/dump.rdb && ! -e /data/nodes.conf && ! -d /data/appendonlydir ]] ||
+        fail "Sentinel needs its own volume"
+    umask 077
+    tmp=$(mktemp /data/.sentinel.XXXXXX)
+    {
+        echo "port 26379"
+        echo "dir /data"
+        echo "protected-mode no"
+        echo "sentinel resolve-hostnames yes"
+        echo "sentinel announce-hostnames yes"
+        if [[ -n $announce ]]; then echo "sentinel announce-ip $announce"; fi
+        if [[ -n $REDIS_PASSWORD ]]; then printf 'requirepass %s\n' "$(quoted "$REDIS_PASSWORD")"; fi
+        if [[ -f $state ]]; then
+            # Retain Sentinel's own ID, current master, peers and epochs.
+            awk -v group="$group" -v quorum="$quorum" '
+                $1 == "sentinel" && $2 == "monitor" && $3 == group {
+                    print $1,$2,$3,$4,$5,quorum; found=1
+                }
+                END { if (!found) exit 1 }
+            ' "$state" || fail "Sentinel state missing or group changed"
+        else
+            echo "sentinel monitor $group $primary $primary_port $quorum"
+        fi
+        if [[ -n $primary_password ]]; then
+            printf 'sentinel auth-pass %s %s\n' "$group" "$(quoted "$primary_password")"
+        fi
+        echo "sentinel down-after-milliseconds $group $down"
+        echo "sentinel failover-timeout $group $failover"
+        if [[ -f $state ]]; then
+            awk '$1=="sentinel" && $2 ~ /^(myid|known-sentinel|known-replica|known-slave|current-epoch|config-epoch|leader-epoch)$/ {print}' "$state"
+        fi
+    } > "$tmp"
+    mv "$tmp" "$state"
+    if (( EUID == 0 )); then chown redis:redis /data "$state"; fi
+    exec /usr/local/bin/docker-entrypoint.sh redis-server "$state" --sentinel
+}
+
+configure_role() {
+    local auth timeout_ms=${REDIS_CLUSTER_NODE_TIMEOUT:-5000}
+    if [[ $mode == sentinel ]]; then start_sentinel; fi
+    [[ ! -e /data/sentinel.conf ]] || fail "Do not reuse a Sentinel volume for Redis"
+    [[ $mode == cluster || ! -e /data/nodes.conf ]] || fail "Cluster volume requires REDIS_MODE=cluster"
+    if [[ -n ${REDIS_SENTINEL_HOSTS:-} && ( $mode == replica || $mode == primary ) ]]; then
+        discover_primary
+    fi
+    case "$mode" in
+        standalone|primary) ;;
+        replica)
+            host "$primary"; port "$primary_port"
+            args+=(--replicaof "$primary" "$primary_port" --replica-read-only yes)
+            ;;
+        cluster)
+            number "$timeout_ms" REDIS_CLUSTER_NODE_TIMEOUT
+            args+=(--cluster-enabled yes --cluster-config-file /data/nodes.conf
+                   --cluster-node-timeout "$timeout_ms")
+            if [[ -n $announce ]]; then host "$announce"; args+=(--cluster-announce-ip "$announce"); fi
+            ;;
+        *) fail "Unknown REDIS_MODE: $mode" ;;
+    esac
+    if [[ -n $announce && ( $mode == primary || $mode == replica ) ]]; then
+        host "$announce"
+        args+=(--replica-announce-ip "$announce")
+    fi
+    # Never put credentials in argv. Do not let a rewritten data-node
+    # configuration persist a stale replicaof directive or passwords.
+    if [[ -n $REDIS_PASSWORD || -n $primary_password ]]; then
+        auth=$(mktemp /tmp/redis-auth.XXXXXX)
+        if [[ -n $REDIS_PASSWORD ]]; then printf 'requirepass %s\n' "$(quoted "$REDIS_PASSWORD")" > "$auth"; fi
+        if [[ -n $primary_password && $mode != standalone ]]; then
+            printf 'masterauth %s\n' "$(quoted "$primary_password")" >> "$auth"
+        fi
+        if (( EUID == 0 )); then chown redis:redis "$auth"; fi
+        args+=(--include "$auth")
+    fi
+}

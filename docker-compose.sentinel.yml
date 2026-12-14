@@ -1,0 +1,91 @@
+# No host ports. Use a separate project name and volumes for each topology.
+x-node: &node
+  image: huchengsheng/redis:7.2.17
+  pull_policy: never
+  restart: unless-stopped
+  stop_grace_period: 1m
+
+x-auth: &auth
+  REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
+  REDIS_PASSWORD_FILE: "${REDIS_PASSWORD_FILE:-}"
+
+x-data: &data
+  <<: *auth
+  REDIS_MODULES: "${REDIS_MODULES:-}"
+  REDIS_MAXMEMORY: "${REDIS_MAXMEMORY:-}"
+  REDIS_MAXMEMORY_POLICY: "${REDIS_MAXMEMORY_POLICY:-}"
+  REDIS_APPENDONLY: "${REDIS_APPENDONLY:-}"
+  REDIS_LOGLEVEL: "${REDIS_LOGLEVEL:-}"
+  REDIS_SENTINEL_MASTER_NAME: "${REDIS_SENTINEL_MASTER_NAME:-mymaster}"
+  REDIS_SENTINEL_HOSTS: sentinel-1:26379,sentinel-2:26379,sentinel-3:26379
+  REDIS_SENTINEL_QUORUM: "2"
+
+x-sentinel: &sentinel
+  <<: *auth
+  REDIS_MODE: sentinel
+  REDIS_PRIMARY_HOST: redis-primary
+  REDIS_SENTINEL_MASTER_NAME: "${REDIS_SENTINEL_MASTER_NAME:-mymaster}"
+  REDIS_SENTINEL_QUORUM: "2"
+  REDIS_SENTINEL_DOWN_AFTER: "${REDIS_SENTINEL_DOWN_AFTER:-5000}"
+  REDIS_SENTINEL_FAILOVER_TIMEOUT: "${REDIS_SENTINEL_FAILOVER_TIMEOUT:-60000}"
+
+services:
+  redis-primary:
+    <<: *node
+    build: .
+    environment:
+      <<: *data
+      REDIS_MODE: primary
+      REDIS_ANNOUNCE_HOST: redis-primary
+    volumes:
+      - sentinel-redis-primary:/data
+
+  redis-replica-1:
+    <<: *node
+    environment:
+      <<: *data
+      REDIS_MODE: replica
+      REDIS_ANNOUNCE_HOST: redis-replica-1
+    volumes:
+      - sentinel-redis-replica-1:/data
+
+  redis-replica-2:
+    <<: *node
+    environment:
+      <<: *data
+      REDIS_MODE: replica
+      REDIS_ANNOUNCE_HOST: redis-replica-2
+    volumes:
+      - sentinel-redis-replica-2:/data
+
+  sentinel-1:
+    <<: *node
+    environment:
+      <<: *sentinel
+      REDIS_ANNOUNCE_HOST: sentinel-1
+    volumes:
+      - sentinel-sentinel-1:/data
+
+  sentinel-2:
+    <<: *node
+    environment:
+      <<: *sentinel
+      REDIS_ANNOUNCE_HOST: sentinel-2
+    volumes:
+      - sentinel-sentinel-2:/data
+
+  sentinel-3:
+    <<: *node
+    environment:
+      <<: *sentinel
+      REDIS_ANNOUNCE_HOST: sentinel-3
+    volumes:
+      - sentinel-sentinel-3:/data
+
+volumes:
+  sentinel-redis-primary:
+  sentinel-redis-replica-1:
+  sentinel-redis-replica-2:
+  sentinel-sentinel-1:
+  sentinel-sentinel-2:
+  sentinel-sentinel-3:

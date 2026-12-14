@@ -28,3 +28,9 @@ if [[ $version == 7.* ]]; then
 fi
 bash -n entrypoint.sh
 for script in scripts/*.sh; do bash -n "$script"; done
+for topology in replication sentinel cluster; do
+    compose="docker-compose.$topology.yml"
+    grep -Fxq "  image: huchengsheng/redis:$version" "$compose"
+    docker compose -f "$compose" config --quiet
+done
+for script in runtime/redis-*; do bash -n "$script"; done

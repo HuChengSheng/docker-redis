@@ -22,3 +22,9 @@ else
 test-modules: check build
 	bash scripts/modules.sh $(TAG)
 endif
+
+.PHONY: test-topologies
+test-topologies: build
+	bash scripts/topology.sh replication
+	bash scripts/topology.sh sentinel
+	bash scripts/topology.sh cluster

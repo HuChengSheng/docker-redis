@@ -2,3 +2,4 @@
 !entrypoint.sh
 !runtime/
 !runtime/redis.conf
+!runtime/redis-*
