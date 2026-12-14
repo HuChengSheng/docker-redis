@@ -1,4 +1,4 @@
-name: Build and test Redis
+name: Build, test and publish Redis
 
 on:
   pull_request:
@@ -45,7 +45,22 @@ jobs:
         with:
           platforms: arm64
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Select registries
+        id: destinations
+        env:
+          HAS_HUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
+        run: |
+          {
+            echo "hub=$HAS_HUB_TOKEN"
+            echo "tags<<EOF"
+            echo "ghcr.io/huchengsheng/redis:$GITHUB_REF_NAME"
+            if [[ $HAS_HUB_TOKEN == true ]]; then
+              echo "docker.io/huchengsheng/redis:$GITHUB_REF_NAME"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        if: steps.destinations.outputs.hub == 'true'
         with:
           username: huchengsheng
           password: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -60,19 +75,20 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: |
-            docker.io/huchengsheng/redis:${{ github.ref_name }}
-            ghcr.io/huchengsheng/redis:${{ github.ref_name }}
+          tags: ${{ steps.destinations.outputs.tags }}
           labels: |
             org.opencontainers.image.version=${{ github.ref_name }}
             org.opencontainers.image.revision=${{ github.sha }}
-      - name: Verify both registry indexes
+            org.opencontainers.image.description=Redis for Linux AMD64 and ARM64 with replication, Sentinel failover and Redis Cluster
+            org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/README.md
+      - name: Verify published indexes
         env:
           DIGEST: ${{ steps.image.outputs.digest }}
+          TAGS: ${{ steps.destinations.outputs.tags }}
         run: |
-          for registry in docker.io ghcr.io; do
-            ref="$registry/huchengsheng/redis:$GITHUB_REF_NAME"
+          while IFS= read -r ref; do
             docker buildx imagetools inspect --raw "$ref" > index.json
             test "sha256:$(sha256sum index.json | cut -d' ' -f1)" = "$DIGEST"
             jq -e '[.manifests[].platform | select(.os=="linux") | .architecture] | sort == ["amd64","arm64"]' index.json
-          done
+            echo "Verified $ref@$DIGEST"
+          done <<< "$TAGS"
