@@ -4,7 +4,66 @@
 
 本项目为 [docker-gitlab](https://github.com/HuChengSheng/docker-gitlab) 提供 Redis **7.2.17**，可与 [docker-postgresql](https://github.com/HuChengSheng/docker-postgresql) 一起部署在 Linux AMD64 或 ARM64 主机上。镜像通过摘要锁定[官方 Redis 镜像](https://hub.docker.com/_/redis)，沿用其非 root 服务进程、`/data` 数据卷和命令行接口。
 
-**网络安全**　GitLab 默认使用无密码连接。请将 Redis 限制在可信的 Docker 网络内。能访问 6379 端口的客户端都可以读写数据。两个 Compose 示例都没有将此端口映射到宿主机。
+**网络安全**　GitLab 默认使用无密码连接。请将 Redis 限制在可信的 Docker 网络内。能访问 6379 端口的客户端都可以读写数据。Compose 示例均未将此端口映射到宿主机。
+
+## 部署模式
+
+在所需分支的仓库目录下使用 Docker Compose v2。下列示例分别使用独立的项目名和数据卷，后续命令请沿用相同的 `-p` 和 `-f` 参数。切换示例不会自动迁移数据。已有部署请先备份。`down` 保留命名卷，加上 `-v` 会删除它们。
+
+| 模式 | 节点 | 写入入口 | 自动切换 |
+| --- | --- | --- | --- |
+| [单机](docker-compose.yml) | 1 个节点 | `redis:6379` | 无 |
+| [主从复制](docker-compose.replication.yml) | 1 主 2 从 | `redis-primary:6379` | 无 |
+| [哨兵](docker-compose.sentinel.yml) | 1 主 2 从、3 个哨兵 | 向哨兵查询 `mymaster` | 支持 |
+| [分片集群](docker-compose.cluster.yml) | 3 主 3 从，每个分片 1 个副本 | 支持 Cluster 的客户端，数据库 0 | 各分片独立切换 |
+
+所有节点共用同一镜像。`REDIS_MODE` 可设为 `standalone`（默认）、`primary`、`replica`、`sentinel` 或 `cluster`。示例已为各容器指定角色，每个节点都需要独立的 `/data` 持久卷。单机上的多容器示例只能演示进程故障切换。要容忍宿主机故障，需要将节点分布在独立主机，保证各节点和客户端能互相访问，并将每个主节点与其副本分开部署。复制是异步的，故障切换可能丢失已确认的写入。
+
+### 密码认证
+
+请使用可信内网。在本地 `.env` 中为所有节点设置 `REDIS_PASSWORD`，或将 Docker Secret 挂载到每个容器并设置容器内的 `REDIS_PASSWORD_FILE`。两者不能同时设置。示例中 Redis 和哨兵共用一个密码。如果主节点使用单独的密码，在需要向主节点认证的节点设置 `REDIS_PRIMARY_PASSWORD` 或 `REDIS_PRIMARY_PASSWORD_FILE`。在容器内用 `redis-admin` 调用 redis-cli，自动使用本节点的密码和端口。哨兵会把凭据写入配置文件，请保护好哨兵卷和备份。密码认证不会加密网络流量。
+
+单机使用 Docker Secret 时，将 `REDIS_SECRET_FILE` 设为宿主机已有密码文件的路径，留空 `REDIS_PASSWORD`。
+
+```sh
+docker compose -p cache -f docker-compose.yml -f docker-compose.secret.yml up -d --build --wait
+docker compose -p cache exec -T redis redis-admin ping
+```
+
+### 主从复制
+
+副本使用 `REDIS_PRIMARY_HOST` 和 `REDIS_PRIMARY_PORT`（默认 6379）连接主节点。副本只读，没有哨兵时需要手动提升副本。
+
+```sh
+docker compose -p repl -f docker-compose.replication.yml up -d --build --wait
+docker compose -p repl -f docker-compose.replication.yml exec -T redis-primary redis-admin info replication
+```
+
+请等两个副本都显示在线。PING 只能确认进程可以响应。
+
+### 哨兵
+
+```sh
+docker compose -p ha -f docker-compose.sentinel.yml up -d --build --wait
+docker compose -p ha -f docker-compose.sentinel.yml exec -T sentinel-1 redis-admin sentinel ckquorum mymaster
+docker compose -p ha -f docker-compose.sentinel.yml exec -T sentinel-1 redis-admin sentinel get-master-addr-by-name mymaster
+```
+
+客户端需支持 Sentinel，配置地址 `sentinel-1:26379,sentinel-2:26379,sentinel-3:26379` 和组名 `REDIS_SENTINEL_MASTER_NAME`（默认 `mymaster`）。如更改组名，检查命令也需替换。26379 端口用于发现主节点，写入请求发送给选出的 Redis 主节点的 6379 端口。[GitLab 接入示例](https://github.com/HuChengSheng/docker-gitlab/blob/feature/redis-sentinel/README_zh.md#redis-sentinel) 使用客户端原生的哨兵发现机制。
+
+示例使用 `REDIS_SENTINEL_QUORUM=2`、`REDIS_SENTINEL_DOWN_AFTER=5000` 和 `REDIS_SENTINEL_FAILOVER_TIMEOUT=60000`，时间单位为毫秒。每个哨兵持久保存自己的标识、其他哨兵、选举轮次和当前主节点。数据节点启动时会查询 `REDIS_SENTINEL_HOSTS`，收到两个一致的答复后才确定角色。`REDIS_ANNOUNCE_HOST` 必须与哨兵返回的稳定地址一致。切换后最初的主节点服务名可能指向副本。重启时应保留全部六个卷和原组名。
+
+### Redis Cluster 分片集群
+
+GitLab 不支持 Redis Cluster。其他应用请使用同一网络内支持 Cluster 的客户端。如果 `172.29.93.0/24` 与现有网络冲突，请在首次启动前设置 `REDIS_CLUSTER_SUBNET_PREFIX`，后续保持地址不变。保留独立内部网络，只允许可信节点访问 6379 和 16379 端口。示例中的集群总线未加密，Redis 8 的 Compose 文件显式允许可信内网访问总线。不可信网络请使用双向 TLS。`REDIS_CLUSTER_NODE_TIMEOUT` 默认 5000 毫秒。
+
+```sh
+docker compose -p shards -f docker-compose.cluster.yml up -d --build
+docker compose -p shards -f docker-compose.cluster.yml wait cluster-init
+docker compose -p shards -f docker-compose.cluster.yml exec -T redis-1 redis-admin cluster info
+```
+
+一次性初始化容器按六节点、`REDIS_CLUSTER_REPLICAS=1` 创建集群。只有六个节点均为空且未分配槽位时才会初始化。已有集群只做检查，状态不完整时拒绝自动重置。正常应看到 `cluster_state:ok` 和 16384 个已分配的槽位。每个节点单独保存 `nodes.conf`。在隔离的 Docker 主机上执行 `make test-topologies` 可测试主从复制、哨兵切换、重建容器后恢复和分片主节点切换。
 
 ## 选配模块
 
@@ -90,7 +149,7 @@ docker compose down
 - [redis.conf](runtime/redis.conf) 使用 `noeviction`，防止 Redis 淘汰 Sidekiq 队列中的任务。请监控内存占用，达到配置的内存上限时 Redis 可能拒绝写入。
 - Redis 在 900 秒内有 1 次修改、300 秒内有 100 次修改或 60 秒内有 10,000 次修改时，将快照写入 `/data/dump.rdb`。异常宕机可能丢失上次快照后的写入。正常关停会保存未落盘的修改，大数据集需预留足够时间。
 - 默认配置兼容 GitLab 原有 `redis:7` 的 RDB 数据卷。如果使用了 AOF、自定义数据目录或更新版本的 Redis，请先阅读[持久化与迁移说明](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)。持久化模式不匹配可能导致读到旧数据或空库。切勿同时运行两个服务实例读写同一数据卷。`docker compose down -v` 会删除项目的数据卷。
-- 可通过 `command: ["--loglevel", "notice"]` 等参数覆盖单项默认值。使用 `redis-server /path/to/redis.conf` 时会替换内置配置。如更改端口或启用认证，请同步调整健康检查与客户端。当前 GitLab 示例没有 Redis 密码配置项。
+- 可通过 `command: ["--loglevel", "notice"]` 等参数覆盖单项默认值。使用 `redis-server /path/to/redis.conf` 时会替换内置配置。如更改端口，请同步调整健康检查与客户端。
 
 ## 测试与发布
 
