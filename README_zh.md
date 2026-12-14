@@ -6,9 +6,11 @@
 
 本项目提供 Linux AMD64 和 ARM64 双架构 Redis 镜像，支持单机、主从复制、哨兵自动切换和分片集群。GitLab 部署建议使用 `7.4.12`，需要预装可选模块的新应用可选 `8.12.2`。
 
-从 GitHub Packages 拉取本分支对应的标准镜像。
+从 Docker Hub 或 GitHub Packages 拉取本分支的标准镜像。
 
 ```sh
+docker pull huchengsheng/redis:8.12.2
+# Or pull from GitHub Packages
 docker pull ghcr.io/huchengsheng/redis:8.12.2
 ```
 
@@ -59,7 +61,7 @@ docker compose -p ha -f docker-compose.sentinel.yml exec -T sentinel-1 redis-adm
 docker compose -p ha -f docker-compose.sentinel.yml exec -T sentinel-1 redis-admin sentinel get-master-addr-by-name mymaster
 ```
 
-客户端需支持 Sentinel，配置地址 `sentinel-1:26379,sentinel-2:26379,sentinel-3:26379` 和组名 `REDIS_SENTINEL_MASTER_NAME`（默认 `mymaster`）。如更改组名，检查命令也需替换。26379 端口用于发现主节点，写入请求发送给选出的 Redis 主节点的 6379 端口。[GitLab 接入示例](https://github.com/HuChengSheng/docker-gitlab/blob/feature/redis-sentinel/README_zh.md#redis-sentinel) 使用客户端原生的哨兵发现机制。
+客户端需支持 Sentinel，配置地址 `sentinel-1:26379,sentinel-2:26379,sentinel-3:26379` 和组名 `REDIS_SENTINEL_MASTER_NAME`（默认 `mymaster`）。如更改组名，检查命令也需替换。26379 端口用于发现主节点，写入请求发送给选出的 Redis 主节点的 6379 端口。[GitLab 接入示例](https://github.com/HuChengSheng/docker-gitlab/blob/master/README_zh.md#redis-sentinel) 使用客户端原生的哨兵发现机制。
 
 示例使用 `REDIS_SENTINEL_QUORUM=2`、`REDIS_SENTINEL_DOWN_AFTER=5000` 和 `REDIS_SENTINEL_FAILOVER_TIMEOUT=60000`，时间单位为毫秒。每个哨兵持久保存自己的标识、其他哨兵、选举轮次和当前主节点。数据节点启动时会查询 `REDIS_SENTINEL_HOSTS`，收到两个一致的答复后才确定角色。`REDIS_ANNOUNCE_HOST` 必须与哨兵返回的稳定地址一致。切换后最初的主节点服务名可能指向副本。重启时应保留全部六个卷和原组名。
 
@@ -118,30 +120,26 @@ docker compose exec -T redis redis-cli --json MODULE LIST
 
 ## 接入 GitLab
 
-将两个仓库放在同一父目录下。已有部署请沿用原来的 docker-gitlab 目录和 Compose 项目名，确保复用原数据卷。切换前先备份数据卷，并预留 Redis 重启时间。全新部署请先在 GitLab 的基础 Compose 配置中设置密钥和数据库密码，再启动全部服务。
+新部署请使用 [docker-gitlab](https://github.com/HuChengSheng/docker-gitlab/blob/master/docker-compose.yml) 和 Docker Compose 2.30 或更新版本。该配置已选用 `huchengsheng/redis:7.4.12` 和 [PostgreSQL 18.7](https://github.com/HuChengSheng/docker-postgresql/tree/18)。先设置 GitLab 密钥及一致的数据库密码，再在 GitLab 仓库目录中执行以下命令。
 
 ```sh
-git clone --branch 8 https://github.com/HuChengSheng/docker-redis.git
-git clone https://github.com/HuChengSheng/docker-gitlab.git
-make -C docker-redis build
-cd docker-gitlab
-docker compose -f docker-compose.yml -f ../docker-redis/docker-compose.gitlab.yml up -d --wait redis
-docker compose exec -T redis redis-cli ping
+docker compose config --images
+docker compose up -d --wait redis postgresql
+docker compose exec -T redis redis-admin ping
+docker compose up -d gitlab
 ```
 
-收到 `PONG` 后，再用同一组配置文件启动全部服务。后续执行 `up` 时也要保留两个 `-f` 参数。
+预期返回 `PONG`。默认通过私有网络连接，使用 `REDIS_HOST=redis`、`REDIS_PORT=6379` 和 `REDIS_DB_NUMBER=0`。GitLab 等待 Redis 健康检查通过后才启动。请保留 `noeviction` 策略以保护队列。GitLab 不支持 Redis Cluster。
+
+使用旧版配置或需要显式测试指定版本时，将本仓库放在 docker-gitlab 旁边。可选的[叠加配置](docker-compose.gitlab.yml) 选用本分支的 `huchengsheng/redis:8.12.2`，本地已有镜像时直接使用，否则拉取。请先确认兼容性，跨系列测试使用独立数据卷。后续命令应始终带上两个文件。
 
 ```sh
-docker compose -f docker-compose.yml -f ../docker-redis/docker-compose.gitlab.yml up -d
+docker compose -f docker-compose.yml -f ../docker-redis/docker-compose.gitlab.yml config --images
 ```
 
-[覆盖文件](docker-compose.gitlab.yml) 选用本地构建的镜像，让 GitLab 等待 Redis 健康检查通过后再启动。它保留原有的 `redis-data:/data` 挂载、PostgreSQL 依赖和 GitLab 配置，无需修改另外两个仓库的代码。
+迁移时保持 Compose 项目名和 `redis-data:/data` 不变。核对原服务端版本、实际卷与持久化模式。替换容器前先备份并在副本上验证恢复。旧示例可能将卷挂载到 `/var/lib/redis`，实际数据却在 `/data` 的匿名卷中。切勿原地降级已有数据。
 
-| GitLab 环境变量 | 取值 |
-| --- | --- |
-| `REDIS_HOST` | `redis` |
-| `REDIS_PORT` | `6379` |
-| `REDIS_DB_NUMBER` | `0`（默认） |
+认证和故障切换请参阅 [GitLab Sentinel 指南](https://github.com/HuChengSheng/docker-gitlab/tree/master#redis-sentinel)。19.4.12、19.5.10 和 19.6.3 镜像尚未包含 [PR #13](https://github.com/HuChengSheng/docker-gitlab/pull/13)。Sentinel 叠加配置会构建更新后的客户端，使用单独的一组数据卷，不会自动迁移已有键。
 
 ## 单独运行 Redis
 
@@ -158,7 +156,7 @@ docker compose down
 
 - [redis.conf](runtime/redis.conf) 使用 `noeviction`，防止 Redis 淘汰 Sidekiq 队列中的任务。请监控内存占用，达到配置的内存上限时 Redis 可能拒绝写入。
 - Redis 在 900 秒内有 1 次修改、300 秒内有 100 次修改或 60 秒内有 10,000 次修改时，将快照写入 `/data/dump.rdb`。异常宕机可能丢失上次快照后的写入。正常关停会保存未落盘的修改，大数据集需预留足够时间。
-- 默认配置兼容 GitLab 原有 `redis:7` 的 RDB 数据卷。如果使用了 AOF、自定义数据目录或更新版本的 Redis，请先阅读[持久化与迁移说明](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)。持久化模式不匹配可能导致读到旧数据或空库。切勿同时运行两个服务实例读写同一数据卷。`docker compose down -v` 会删除项目的数据卷。
+- 从旧版 `redis:7` 镜像迁移前请核对 RDB 兼容性。如果使用了 AOF、自定义数据目录或更新版本的 Redis，请先阅读[持久化与迁移说明](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/)。持久化模式不匹配可能导致读到旧数据或空库。切勿同时运行两个服务实例读写同一数据卷。`docker compose down -v` 会删除项目的数据卷。
 - 可通过 `command: ["--loglevel", "notice"]` 等参数覆盖单项默认值。使用 `redis-server /path/to/redis.conf` 时会替换内置配置。如更改端口，请同步调整健康检查与客户端。
 
 ## 测试与发布
