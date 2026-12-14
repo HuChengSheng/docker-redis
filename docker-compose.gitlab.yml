@@ -1,7 +1,7 @@
 # Layer this file over HuChengSheng/docker-gitlab/docker-compose.yml.
 services:
   redis:
-    image: huchengsheng/redis:7.4.12
+    image: huchengsheng/redis:8.12.2
     pull_policy: never
     stop_grace_period: 1m
   gitlab:

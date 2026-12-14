@@ -1,8 +1,0 @@
-# Legacy Redis Stack modules reached end of maintenance in December 2025.
-# Use only for existing applications that need Redis 7 compatibility.
-services:
-  redis:
-    build:
-      target: stack
-    image: huchengsheng/redis:7.4.12-stack
-    pull_policy: build

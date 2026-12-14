@@ -2,7 +2,7 @@
 
 [English](README.md) · [构建状态](https://github.com/HuChengSheng/docker-redis/actions/workflows/build.yml) · [发布清单](maintenance/RELEASE.md)
 
-本项目为 [docker-gitlab](https://github.com/HuChengSheng/docker-gitlab) 提供 Redis **7.4.12**，可与 [docker-postgresql](https://github.com/HuChengSheng/docker-postgresql) 一起部署在 Linux AMD64 或 ARM64 主机上。镜像通过摘要锁定[官方 Redis 镜像](https://hub.docker.com/_/redis)，沿用其非 root 服务进程、`/data` 数据卷和命令行接口。
+本项目为 [docker-gitlab](https://github.com/HuChengSheng/docker-gitlab) 提供 Redis **8.12.2**，可与 [docker-postgresql](https://github.com/HuChengSheng/docker-postgresql) 一起部署在 Linux AMD64 或 ARM64 主机上。镜像通过摘要锁定[官方 Redis 镜像](https://hub.docker.com/_/redis)，沿用其非 root 服务进程、`/data` 数据卷和命令行接口。
 
 **网络安全**　GitLab 默认使用无密码连接。请将 Redis 限制在可信的 Docker 网络内。能访问 6379 端口的客户端都可以读写数据。两个 Compose 示例都没有将此端口映射到宿主机。
 
@@ -52,7 +52,7 @@ docker compose exec -T redis redis-cli --json MODULE LIST
 将两个仓库放在同一父目录下。已有部署请沿用原来的 docker-gitlab 目录和 Compose 项目名，确保复用原数据卷。切换前先备份数据卷，并预留 Redis 重启时间。全新部署请先在 GitLab 的基础 Compose 配置中设置密钥和数据库密码，再启动全部服务。
 
 ```sh
-git clone https://github.com/HuChengSheng/docker-redis.git
+git clone --branch 8 https://github.com/HuChengSheng/docker-redis.git
 git clone https://github.com/HuChengSheng/docker-gitlab.git
 make -C docker-redis build
 cd docker-gitlab
