@@ -6,9 +6,11 @@
 
 本项目提供 Linux AMD64 和 ARM64 双架构 Redis 镜像，支持单机、主从复制、哨兵自动切换和分片集群。GitLab 部署建议使用 `7.4.12`，需要预装可选模块的新应用可选 `8.12.2`。
 
-从 GitHub Packages 拉取本分支对应的标准镜像。
+从 [Docker Hub](https://hub.docker.com/r/huchengsheng/redis/tags) 或 GitHub Packages 拉取本分支的标准镜像，任选一条命令即可。
 
 ```sh
+docker pull huchengsheng/redis:7.4.12
+# 也可以从 GitHub Packages 拉取
 docker pull ghcr.io/huchengsheng/redis:7.4.12
 ```
 

@@ -6,9 +6,11 @@
 
 Run Redis on Linux AMD64 and ARM64 in standalone, replication, Sentinel or Cluster mode. Use `7.4.12` for the default GitLab deployment or `8.12.2` for new applications that need optional modules.
 
-Pull the standard image for this branch from GitHub Packages.
+Choose either [Docker Hub](https://hub.docker.com/r/huchengsheng/redis/tags) or GitHub Packages to pull the same standard image for this branch.
 
 ```sh
+docker pull huchengsheng/redis:7.4.12
+# Alternatively, use GitHub Packages
 docker pull ghcr.io/huchengsheng/redis:7.4.12
 ```
 
