@@ -15,5 +15,5 @@ git tag -a "$version" -m "Redis $version" &&
 git push origin "refs/tags/$version"
 ```
 
-6. Check the [workflow](../.github/workflows/build.yml) and record the published digest. It checks the digest and both Linux platforms on GHCR and on Docker Hub when configured. Check anonymous access to each destination separately. A new GHCR package can be private even when its linked repository is public. Mention any access requirement in the release notes. If a push was interrupted, inspect the published indexes before retrying.
-7. Create the GitHub release from the verified tag. Include the image digest, pull command, deployment guide, CI run and upstream release notes.
+6. Check the [workflow](../.github/workflows/build.yml) and record the published digest. It checks the digest, both Linux platforms and the OCI index annotations for the package description, source and versioned documentation on GHCR and on Docker Hub when configured. Check anonymous access to each destination separately. A new GHCR package can be private even when its linked repository is public. Mention any access requirement in the release notes. If a push was interrupted, inspect the published indexes before retrying.
+7. Create the GitHub release from the verified tag. Link the exact version on [GitHub Packages](https://github.com/HuChengSheng/docker-redis/pkgs/container/redis). Include pull commands for both the version tag and the verified multi-platform digest, plus links to the deployment guides, CI run and upstream release notes.
