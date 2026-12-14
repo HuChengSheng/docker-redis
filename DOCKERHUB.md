@@ -100,7 +100,7 @@ Supported module names are `json`, `search`, `bloom` and `timeseries`. Restore t
 
 ## Use with GitLab
 
-Use a dedicated instance with `noeviction`. Set `REDIS_HOST=redis`, `REDIS_PORT=6379` and `REDIS_DB_NUMBER=0` when the Redis service is named `redis`. GitLab requires a non-sharded Redis deployment. The [GitLab Compose overlay](https://github.com/HuChengSheng/docker-redis/blob/main/docker-compose.gitlab.yml) uses a locally available image, so pull `huchengsheng/redis:7.4.12` first. Keep the original project name and volume when switching an existing stack. [Integration guide](https://github.com/HuChengSheng/docker-redis/blob/main/README.md#use-with-gitlab) · [GitLab image](https://hub.docker.com/r/huchengsheng/gitlab)
+Use a dedicated instance with `noeviction`. Set `REDIS_HOST=redis`, `REDIS_PORT=6379` and `REDIS_DB_NUMBER=0` when the Redis service is named `redis`. GitLab requires a non-sharded Redis deployment. The [GitLab stack](https://github.com/HuChengSheng/docker-gitlab/blob/master/docker-compose.yml) selects `huchengsheng/redis:7.4.12` and PostgreSQL 18.7. The optional [GitLab Compose overlay](https://github.com/HuChengSheng/docker-redis/blob/main/docker-compose.gitlab.yml) pulls the selected image when missing. For authentication or Sentinel use the [updated GitLab runtime](https://github.com/HuChengSheng/docker-gitlab/blob/master/README.md#redis-sentinel). Keep the original project name and volume when switching an existing stack. [Integration guide](https://github.com/HuChengSheng/docker-redis/blob/main/README.md#use-with-gitlab) · [GitLab image](https://hub.docker.com/r/huchengsheng/gitlab)
 
 ## Backups and troubleshooting
 
