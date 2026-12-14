@@ -4,7 +4,66 @@
 
 Run Redis **7.4.12** on Linux AMD64 or ARM64 alongside [docker-gitlab](https://github.com/HuChengSheng/docker-gitlab) and [docker-postgresql](https://github.com/HuChengSheng/docker-postgresql). The image pins the [official Redis image](https://hub.docker.com/_/redis) by digest and keeps its non-root server, `/data` volume and command-line interface.
 
-**Network safety** — GitLab's default client connects without a password. Keep Redis on a trusted Docker network. Anyone who can reach port 6379 can read and modify data. Neither Compose example publishes this port.
+**Network safety** — GitLab's default client connects without a password. Keep Redis on a trusted Docker network. Anyone who can reach port 6379 can read and modify data. The examples do not publish this port.
+
+## Deployment modes
+
+Run these examples from a checkout of the desired branch with Docker Compose v2. Each example uses its own project and data volumes. Use the same `-p` and `-f` options on subsequent commands. Switching examples does not migrate data. Back up existing deployments first. `down` retains the named volumes. Adding `-v` deletes them.
+
+| Mode | Nodes | Write endpoint | Automatic promotion |
+| --- | --- | --- | --- |
+| [Standalone](docker-compose.yml) | 1 | `redis:6379` | No |
+| [Replication](docker-compose.replication.yml) | 1 primary, 2 replicas | `redis-primary:6379` | No |
+| [Sentinel](docker-compose.sentinel.yml) | 1 primary, 2 replicas, 3 Sentinels | Ask Sentinel for `mymaster` | Yes |
+| [Cluster](docker-compose.cluster.yml) | 3 shards, 1 replica per shard | Cluster-aware client, database 0 | Yes, per shard |
+
+All nodes use the same image. `REDIS_MODE` accepts `standalone` (default), `primary`, `replica`, `sentinel` and `cluster`. The examples assign roles per container. Each node needs its own persistent `/data`. Single-host examples demonstrate process failover. For host failure tolerance, distribute nodes across independent hosts, use addresses reachable by every client and peer, and separate each primary from its replicas. Replication is asynchronous and acknowledged writes can be lost during failover.
+
+### Authentication
+
+Keep the network private. Set `REDIS_PASSWORD` in your local `.env` for all nodes, or mount a Docker secret and set `REDIS_PASSWORD_FILE` inside each container. Never set both. The examples use one password for Redis and Sentinel. For a different upstream password, use `REDIS_PRIMARY_PASSWORD` or `REDIS_PRIMARY_PASSWORD_FILE` on each node that authenticates to the primary. Use `redis-admin` inside a container to run redis-cli with its configured authentication and port. Protect Sentinel volumes and backups because Sentinel writes credentials to its configuration. Passwords do not encrypt traffic.
+
+For a standalone Docker secret, set `REDIS_SECRET_FILE` to the host path of an existing password file. Leave `REDIS_PASSWORD` empty.
+
+```sh
+docker compose -p cache -f docker-compose.yml -f docker-compose.secret.yml up -d --build --wait
+docker compose -p cache exec -T redis redis-admin ping
+```
+
+### Replication
+
+Replicas use `REDIS_PRIMARY_HOST` and `REDIS_PRIMARY_PORT` (6379). They are read-only and must be promoted manually if no Sentinel monitors the group.
+
+```sh
+docker compose -p repl -f docker-compose.replication.yml up -d --build --wait
+docker compose -p repl -f docker-compose.replication.yml exec -T redis-primary redis-admin info replication
+```
+
+Wait for two online replicas. PING alone only verifies that a process responds.
+
+### Sentinel
+
+```sh
+docker compose -p ha -f docker-compose.sentinel.yml up -d --build --wait
+docker compose -p ha -f docker-compose.sentinel.yml exec -T sentinel-1 redis-admin sentinel ckquorum mymaster
+docker compose -p ha -f docker-compose.sentinel.yml exec -T sentinel-1 redis-admin sentinel get-master-addr-by-name mymaster
+```
+
+Connect Sentinel-aware clients to `sentinel-1:26379,sentinel-2:26379,sentinel-3:26379` with group `REDIS_SENTINEL_MASTER_NAME` (default `mymaster`). Use the configured name in the checks. Sentinel port 26379 serves discovery. Send writes to the elected Redis endpoint on port 6379. The [GitLab integration](https://github.com/HuChengSheng/docker-gitlab/blob/feature/redis-sentinel/README.md#redis-sentinel) configures native discovery.
+
+The example uses `REDIS_SENTINEL_QUORUM=2`, `REDIS_SENTINEL_DOWN_AFTER=5000` and `REDIS_SENTINEL_FAILOVER_TIMEOUT=60000` (times in milliseconds). Each Sentinel persists its identity, peers, epochs and current primary. At startup the data nodes consult `REDIS_SENTINEL_HOSTS` and wait for two matching answers before assuming a role. `REDIS_ANNOUNCE_HOST` must match the stable address reported by Sentinel. The initial service name can refer to a replica after failover. Preserve all six volumes and the group name across restarts.
+
+### Redis Cluster
+
+GitLab does not support Redis Cluster. Use a cluster-aware client on the same network for other applications. Set `REDIS_CLUSTER_SUBNET_PREFIX` before first boot if `172.29.93.0/24` overlaps another network. Keep these addresses stable. Keep the internal Docker network isolated. Only trusted peers should reach ports 6379 and 16379. The example uses an unencrypted cluster bus. For Redis 8 the Compose example explicitly acknowledges private bus access. Use mutually authenticated TLS on untrusted networks. `REDIS_CLUSTER_NODE_TIMEOUT` defaults to 5000 ms.
+
+```sh
+docker compose -p shards -f docker-compose.cluster.yml up -d --build
+docker compose -p shards -f docker-compose.cluster.yml wait cluster-init
+docker compose -p shards -f docker-compose.cluster.yml exec -T redis-1 redis-admin cluster info
+```
+
+The one-shot initializer uses `REDIS_CLUSTER_REPLICAS=1` for six nodes. It creates a cluster only on six empty unassigned nodes. It checks an existing cluster and refuses to reset partial state. Expect `cluster_state:ok` and 16384 assigned slots. Each node stores its own `nodes.conf`. Run `make test-topologies` on an isolated Docker host to test replication, Sentinel failover, recovery after recreation and shard promotion.
 
 ## Optional modules
 
@@ -90,7 +149,7 @@ docker compose down
 - [redis.conf](runtime/redis.conf) sets `noeviction` to protect Sidekiq jobs. Monitor memory usage. Redis can reject writes when a configured memory limit is reached.
 - Redis saves `/data/dump.rdb` after 900 seconds with one change, 300 seconds with 100 changes, or 60 seconds with 10,000 changes. A crash can lose writes since the last snapshot. Normal shutdown saves pending changes. Allow enough time for large datasets.
 - The defaults support GitLab's stock `redis:7` RDB volume. If you use AOF, a custom data directory or a newer Redis version, check [persistence and migration](https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/) before switching. Starting with the wrong persistence mode can load stale or empty data. Never run two servers against the same volume. `docker compose down -v` deletes project volumes.
-- Pass options such as `command: ["--loglevel", "notice"]` to override individual defaults. A custom `redis-server /path/to/redis.conf` replaces the bundled configuration. Adjust the health check and client settings if you change the port or require authentication. The current GitLab example has no password setting.
+- Pass options such as `command: ["--loglevel", "notice"]` to override individual defaults. A custom `redis-server /path/to/redis.conf` replaces the bundled configuration. Adjust the health check and clients if you change the port.
 
 ## Test and publish
 

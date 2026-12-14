@@ -33,6 +33,9 @@ await() {
 }
 role() { admin "$1" role | head -1; }
 elected() { admin sentinel-1 sentinel get-master-addr-by-name integration | head -1; }
+discovered() {
+    admin "$1" --json sentinel replicas integration | jq 'length'
+}
 cluster_ready() {
     admin redis-2 cluster info | tr -d '\r' | grep -x 'cluster_state:ok'
 }
@@ -60,7 +63,12 @@ else
     done
     if [[ $topology == sentinel ]]; then
         await redis-primary elected
-        [[ $(admin sentinel-1 sentinel ckquorum integration) == "OK 3"* ]]
+        # Replication can be live before Sentinel's next INFO polling cycle.
+        # Every voter must have discovered the replicas before killing the seed.
+        for voter in sentinel-1 sentinel-2 sentinel-3; do
+            await 2 discovered "$voter"
+            [[ $(admin "$voter" sentinel ckquorum integration) == "OK 3"* ]]
+        done
         "${compose[@]}" stop redis-primary
         for _ in {1..60}; do
             promoted=$(elected || true)
