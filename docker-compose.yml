@@ -1,0 +1,11 @@
+services:
+  redis:
+    build: .
+    image: huchengsheng/redis:7.4.12
+    restart: always
+    stop_grace_period: 1m
+    volumes:
+      - redis-data:/data
+
+volumes:
+  redis-data:
