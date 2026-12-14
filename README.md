@@ -6,6 +6,47 @@ Run Redis **7.4.12** on Linux AMD64 or ARM64 alongside [docker-gitlab](https://g
 
 **Network safety** — GitLab's default client connects without a password. Keep Redis on a trusted Docker network. Anyone who can reach port 6379 can read and modify data. Neither Compose example publishes this port.
 
+## Optional modules
+
+Choose the [8 branch](https://github.com/HuChengSheng/docker-redis/tree/8) for new applications that need modules. The Redis 8 image ships with four upstream binaries. By default none of the four are loaded. Vector Sets is built into Redis 8 and may appear as `vectorset` in `MODULE LIST`.
+
+```sh
+git clone --branch 8 https://github.com/HuChengSheng/docker-redis.git redis8
+cd redis8
+cp .env.example .env
+```
+
+In the new `.env`, set `REDIS_MODULES=json,search`. Then run:
+
+```sh
+docker compose up -d --build --wait
+docker compose exec -T redis redis-cli --json MODULE LIST
+```
+
+For existing Redis 7 applications, [7.4](https://github.com/HuChengSheng/docker-redis/tree/7.4) (also on `main`) and [7.2](https://github.com/HuChengSheng/docker-redis/tree/7.2) offer a separate local `stack` build. [Redis Stack maintenance ended in December 2025](https://github.com/redis-stack/redis-stack#redis-stack). Assess security and licensing before using these legacy binaries. The standard Redis 7 image excludes them and rejects a nonempty module list. The optional build copies only four binaries from the matching Stack series and retains this branch's Redis server.
+
+```sh
+git clone --branch 7.4 https://github.com/HuChengSheng/docker-redis.git redis74
+cd redis74
+echo 'REDIS_MODULES=json,search' > .env
+docker compose -f docker-compose.yml -f docker-compose.stack.yml up -d --build --wait
+docker compose exec -T redis redis-cli --json MODULE LIST
+```
+
+Keep the same Compose files when recreating containers. No module compilation or startup downloads are required. Use separate volumes for each series. The GitLab override uses the standard build and leaves optional modules off.
+
+| Variable | Default | Options |
+| --- | --- | --- |
+| `REDIS_MODULES` | empty | Comma-separated `json`, `search`, `bloom`, `timeseries`, or `all` alone |
+| `REDIS_MAXMEMORY` | `0` | Bytes or a size such as `512mb` or `2gb`. Zero disables the limit. |
+| `REDIS_MAXMEMORY_POLICY` | `noeviction` | Keep this for GitLab. A dedicated cache can use `allkeys-lru`. |
+| `REDIS_APPENDONLY` | `no` | `yes` enables AOF. Migrate existing RDB data first. |
+| `REDIS_LOGLEVEL` | `warning` | For example `notice`, `verbose` or `debug` |
+
+These variables apply to the Redis service in the standalone Compose file. Command-line settings take precedence. Module names ignore case, surrounding spaces and duplicates. Unknown names stop startup. Use `search` for hashes and `json,search` for JSON indexes. JSON loads first regardless of input order.
+
+**Protect your data.** Back up and test on a copy before removing modules or changing series. If Redis cannot load a snapshot because a module is missing, restore the previous image and module list. Migrate dependent data and indexes before trying again. With the default paths, the entrypoint rejects switching an RDB-only volume to AOF at startup or ignoring an existing AOF manifest. Custom configurations require their own migration checks.
+
 ## Use with GitLab
 
 Check out both repositories side by side. If you already run docker-gitlab, use its existing checkout and Compose project name so Docker reuses the same volume. Back up the volume first and plan for a Redis restart. On a new GitLab installation, set the GitLab secrets and database password in the base Compose configuration before starting the full stack.
@@ -54,3 +95,5 @@ docker compose down
 ## Test and publish
 
 `make test` builds the image and checks readiness, network access, version, server identity, configuration, queue operations and data after container replacement. It uses an isolated network and volume. GitHub Actions runs these tests on native AMD64 and ARM64 runners. Only a matching numeric version tag can publish images. See the [release checklist](maintenance/RELEASE.md).
+
+Run `make test-modules` to test the four optional binaries and snapshot recovery. Tests require Bash, Docker Compose v2, jq and GNU coreutils.

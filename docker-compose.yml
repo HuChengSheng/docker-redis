@@ -2,6 +2,12 @@ services:
   redis:
     build: .
     image: huchengsheng/redis:7.4.12
+    environment:
+      REDIS_MODULES: "${REDIS_MODULES:-}"
+      REDIS_MAXMEMORY: "${REDIS_MAXMEMORY:-}"
+      REDIS_MAXMEMORY_POLICY: "${REDIS_MAXMEMORY_POLICY:-}"
+      REDIS_APPENDONLY: "${REDIS_APPENDONLY:-}"
+      REDIS_LOGLEVEL: "${REDIS_LOGLEVEL:-}"
     restart: always
     stop_grace_period: 1m
     volumes:

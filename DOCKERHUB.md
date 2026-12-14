@@ -14,3 +14,9 @@ docker exec redis redis-cli ping
 Use `REDIS_HOST=redis`, `REDIS_PORT=6379` and `REDIS_DB_NUMBER=0` in GitLab. For an existing Compose deployment, follow the [integration and migration guide](https://github.com/HuChengSheng/docker-redis#use-with-gitlab) to preserve the original volume.
 
 [Source](https://github.com/HuChengSheng/docker-redis) · [中文说明](https://github.com/HuChengSheng/docker-redis/blob/main/README_zh.md)
+
+## Optional modules
+
+On Redis 8, pass `-e REDIS_MODULES=json,search` before the image name to index JSON documents. The four supported names are `json`, `search`, `bloom` and `timeseries`. Use `all` for all four. The default selects none. Restore the same module list when reusing a data volume.
+
+Published Redis 7 builds exclude legacy Stack binaries. See the [local compatibility build](https://github.com/HuChengSheng/docker-redis#optional-modules) for details and maintenance status.

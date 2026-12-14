@@ -8,8 +8,10 @@ if [[ $# -gt 0 && $1 != "$version" ]]; then
     echo "Tag $1 does not match VERSION ($version)" >&2
     exit 1
 fi
-base=$(awk '/^FROM / {print $2}' Dockerfile)
-[[ $base == "redis:$version-bookworm@sha256:"* && ${base#*@sha256:} =~ ^[0-9a-f]{64}$ ]] || {
+base=$(awk '/^FROM redis:/ {print $2}' Dockerfile)
+variant=bookworm
+if [[ $version == 8.* ]]; then variant=trixie; fi
+[[ $base == "redis:$version-$variant@sha256:"* && ${base#*@sha256:} =~ ^[0-9a-f]{64}$ ]] || {
     echo "Pin the official Redis $version multi-platform base by digest" >&2
     exit 1
 }
@@ -20,5 +22,9 @@ for compose in docker-compose.yml docker-compose.gitlab.yml; do
     }
 done
 docker compose config --quiet
-sh -n entrypoint.sh
+if [[ $version == 7.* ]]; then
+    grep -Fxq "    image: huchengsheng/redis:$version-stack" docker-compose.stack.yml
+    docker compose -f docker-compose.yml -f docker-compose.stack.yml config --quiet
+fi
+bash -n entrypoint.sh
 for script in scripts/*.sh; do bash -n "$script"; done
