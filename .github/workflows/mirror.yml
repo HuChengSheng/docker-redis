@@ -1,0 +1,42 @@
+name: Mirror published Redis release to Docker Hub
+run-name: Mirror Redis ${{ inputs.version }} to Docker Hub
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Existing published Redis release tag
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  mirror:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          username: huchengsheng
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Copy the verified release index and all platforms
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          src=ghcr.io/huchengsheng/redis
+          dst=docker.io/huchengsheng/redis
+          skopeo inspect --raw "docker://$src:$VERSION" > index.json
+          digest=$(skopeo manifest-digest index.json)
+          gh release view "$VERSION" --json body --jq .body > notes.md
+          grep -Fq "$src@$digest" notes.md
+          jq -e '[.manifests[].platform | select(.os=="linux") | .architecture] | sort == ["amd64","arm64"]' index.json
+          if skopeo inspect --raw "docker://$dst:$VERSION" > existing.json 2>lookup.err; then
+            cmp index.json existing.json
+          else
+            grep -Fqi 'manifest unknown' lookup.err || { cat lookup.err; exit 1; }
+            skopeo copy --retry-times 3 --all --preserve-digests "docker://$src@$digest" "docker://$dst:$VERSION"
+          fi
+          skopeo inspect --raw "docker://$dst:$VERSION" > remote.json
+          cmp index.json remote.json
