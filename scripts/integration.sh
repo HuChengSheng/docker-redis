@@ -91,4 +91,17 @@ docker rm "$server" >/dev/null
 reject REDIS_APPENDONLY=no "Existing AOF"
 start
 expect saved "$(client get aof:test)"
+
+# Use a different temporary container to test a file-only secret. This
+# covers the same paths used by the Compose secret and the health check.
+docker rm -fv "$server" >/dev/null
+secret_dir=$(mktemp -d)
+trap 'rm -f "$secret_dir/password"; rmdir "$secret_dir"; cleanup' EXIT
+printf '%s\n' 'secret with spaces #42' > "$secret_dir/password"
+options=(-e REDIS_APPENDONLY=yes -e REDIS_PASSWORD_FILE=/run/secrets/password
+    -v "$secret_dir/password:/run/secrets/password:ro")
+start
+[[ $(client ping) == *NOAUTH* ]]
+expect PONG "$(docker exec "$server" redis-admin ping)"
+expect saved "$(docker exec "$server" redis-admin get aof:test)"
 echo "Redis $version passed on $(docker image inspect -f '{{.Architecture}}' "$image")"

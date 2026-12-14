@@ -1,0 +1,30 @@
+#!/bin/bash
+# shellcheck source=runtime/redis-topology
+source /usr/local/bin/redis-topology
+replicas=${REDIS_CLUSTER_REPLICAS:-1}
+[[ $replicas == 1 ]] || fail "The six-node example requires one replica per primary"
+[[ $# == 6 ]] || fail "Expected six Redis nodes"
+ready=0
+fresh=0
+for node in "$@"; do
+    info=$(cli -h "$node" --raw cluster info | tr -d '\r')
+    if grep -qx 'cluster_known_nodes:1' <<< "$info" && grep -qx 'cluster_slots_assigned:0' <<< "$info" &&
+        [[ $(cli -h "$node" dbsize) == 0 ]]; then
+        ((++fresh))
+    elif grep -qx 'cluster_slots_assigned:16384' <<< "$info" && grep -qx 'cluster_known_nodes:6' <<< "$info"; then
+        ((++ready))
+    fi
+done
+if (( fresh == 6 )); then
+    cli --cluster create "${@/%/:6379}" --cluster-replicas "$replicas" --cluster-yes
+elif (( ready != 6 )); then
+    fail "Partial cluster or nonempty nodes. Inspect the volumes. No automatic reset."
+fi
+for _ in {1..60}; do
+    if cli -h "$1" cluster info | tr -d '\r' | grep -qx 'cluster_state:ok'; then
+        cli --cluster check "$1:6379"
+        exit
+    fi
+    sleep 1
+done
+fail "Cluster is not ready"

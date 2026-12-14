@@ -1,0 +1,51 @@
+# No host ports. Use a separate project name and volumes for each topology.
+x-node: &node
+  image: huchengsheng/redis:7.4.12
+  pull_policy: never
+  restart: unless-stopped
+  stop_grace_period: 1m
+
+x-auth: &auth
+  REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
+  REDIS_PASSWORD_FILE: "${REDIS_PASSWORD_FILE:-}"
+
+x-data: &data
+  <<: *auth
+  REDIS_MODULES: "${REDIS_MODULES:-}"
+  REDIS_MAXMEMORY: "${REDIS_MAXMEMORY:-}"
+  REDIS_MAXMEMORY_POLICY: "${REDIS_MAXMEMORY_POLICY:-}"
+  REDIS_APPENDONLY: "${REDIS_APPENDONLY:-}"
+  REDIS_LOGLEVEL: "${REDIS_LOGLEVEL:-}"
+
+services:
+  redis-primary:
+    <<: *node
+    build: .
+    environment:
+      <<: *data
+      REDIS_MODE: primary
+    volumes:
+      - replication-redis-primary:/data
+
+  redis-replica-1:
+    <<: *node
+    environment:
+      <<: *data
+      REDIS_MODE: replica
+      REDIS_PRIMARY_HOST: redis-primary
+    volumes:
+      - replication-redis-replica-1:/data
+
+  redis-replica-2:
+    <<: *node
+    environment:
+      <<: *data
+      REDIS_MODE: replica
+      REDIS_PRIMARY_HOST: redis-primary
+    volumes:
+      - replication-redis-replica-2:/data
+
+volumes:
+  replication-redis-primary:
+  replication-redis-replica-1:
+  replication-redis-replica-2:

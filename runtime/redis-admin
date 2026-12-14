@@ -1,0 +1,9 @@
+#!/bin/bash
+# shellcheck source=runtime/redis-topology
+source /usr/local/bin/redis-topology
+
+if [[ $mode == sentinel ]]; then
+    cli -p 26379 "$@"
+else
+    cli "$@"
+fi

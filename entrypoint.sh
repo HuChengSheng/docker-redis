@@ -12,13 +12,19 @@ case "${1:-}" in
     --version|-v|--help|-h|--test-memory|--check-system) exec "$upstream" redis-server "$@" ;;
 esac
 
-fail() { echo "docker-redis: $*" >&2; exit 1; }
+# shellcheck source=runtime/redis-topology
+source /usr/local/bin/redis-topology
 config=/usr/local/etc/redis.conf
 if [[ $# -gt 0 && $1 != -* ]]; then
     config=$1
     shift
 fi
 args=(redis-server "$config")
+if [[ $mode == sentinel && ( $config != /usr/local/etc/redis.conf || $# -gt 0 ) ]]; then
+    fail "Sentinel uses managed configuration. Remove server command overrides"
+fi
+if [[ -n ${REDIS_SENTINEL_HOSTS:-} ]]; then args=(redis-server --include "$config"); fi
+configure_role
 
 # Only accept fixed module identifiers. Always load JSON before Search.
 modules=${REDIS_MODULES:-}
