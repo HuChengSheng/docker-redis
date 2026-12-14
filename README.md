@@ -2,7 +2,17 @@
 
 [简体中文](README_zh.md) · [Build status](https://github.com/HuChengSheng/docker-redis/actions/workflows/build.yml) · [Release checklist](maintenance/RELEASE.md)
 
-Run Redis **7.2.17** on Linux AMD64 or ARM64 alongside [docker-gitlab](https://github.com/HuChengSheng/docker-gitlab) and [docker-postgresql](https://github.com/HuChengSheng/docker-postgresql). The image pins the [official Redis image](https://hub.docker.com/_/redis) by digest and keeps its non-root server, `/data` volume and command-line interface.
+[Releases](https://github.com/HuChengSheng/docker-redis/releases) · [8.12.2](https://github.com/HuChengSheng/docker-redis/releases/tag/8.12.2) · [7.4.12](https://github.com/HuChengSheng/docker-redis/releases/tag/7.4.12) · [7.2.17](https://github.com/HuChengSheng/docker-redis/releases/tag/7.2.17) · [GitHub Packages](https://github.com/HuChengSheng/docker-redis/pkgs/container/redis)
+
+Run Redis on Linux AMD64 and ARM64 in standalone, replication, Sentinel or Cluster mode. Use `7.4.12` for the default GitLab deployment or `8.12.2` for new applications that need optional modules.
+
+Pull the standard image for this branch from GitHub Packages.
+
+```sh
+docker pull ghcr.io/huchengsheng/redis:7.2.17
+```
+
+The **7.2.17** image pins the [official Redis image](https://hub.docker.com/_/redis) by digest and keeps its non-root server, `/data` volume and command-line interface. See [docker-gitlab](https://github.com/HuChengSheng/docker-gitlab) and [docker-postgresql](https://github.com/HuChengSheng/docker-postgresql) for the companion services.
 
 **Network safety** — GitLab's default client connects without a password. Keep Redis on a trusted Docker network. Anyone who can reach port 6379 can read and modify data. The examples do not publish this port.
 

@@ -2,7 +2,17 @@
 
 [English](README.md) · [构建状态](https://github.com/HuChengSheng/docker-redis/actions/workflows/build.yml) · [发布清单](maintenance/RELEASE.md)
 
-本项目为 [docker-gitlab](https://github.com/HuChengSheng/docker-gitlab) 提供 Redis **7.2.17**，可与 [docker-postgresql](https://github.com/HuChengSheng/docker-postgresql) 一起部署在 Linux AMD64 或 ARM64 主机上。镜像通过摘要锁定[官方 Redis 镜像](https://hub.docker.com/_/redis)，沿用其非 root 服务进程、`/data` 数据卷和命令行接口。
+[正式版本](https://github.com/HuChengSheng/docker-redis/releases) · [8.12.2](https://github.com/HuChengSheng/docker-redis/releases/tag/8.12.2) · [7.4.12](https://github.com/HuChengSheng/docker-redis/releases/tag/7.4.12) · [7.2.17](https://github.com/HuChengSheng/docker-redis/releases/tag/7.2.17) · [GitHub Packages](https://github.com/HuChengSheng/docker-redis/pkgs/container/redis)
+
+本项目提供 Linux AMD64 和 ARM64 双架构 Redis 镜像，支持单机、主从复制、哨兵自动切换和分片集群。GitLab 部署建议使用 `7.4.12`，需要预装可选模块的新应用可选 `8.12.2`。
+
+从 GitHub Packages 拉取本分支对应的标准镜像。
+
+```sh
+docker pull ghcr.io/huchengsheng/redis:7.2.17
+```
+
+本分支的 **7.2.17** 镜像通过摘要锁定[官方 Redis 镜像](https://hub.docker.com/_/redis)，沿用其非 root 服务进程、`/data` 数据卷和命令行接口，可搭配 [docker-gitlab](https://github.com/HuChengSheng/docker-gitlab) 和 [docker-postgresql](https://github.com/HuChengSheng/docker-postgresql) 使用。
 
 **网络安全**　GitLab 默认使用无密码连接。请将 Redis 限制在可信的 Docker 网络内。能访问 6379 端口的客户端都可以读写数据。Compose 示例均未将此端口映射到宿主机。
 
