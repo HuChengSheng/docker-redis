@@ -34,6 +34,8 @@ jobs:
     needs: test
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      IMAGE_DESCRIPTION: Redis for Linux AMD64 and ARM64 with replication, Sentinel failover and Redis Cluster
     permissions:
       contents: read
       packages: write
@@ -76,10 +78,14 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.destinations.outputs.tags }}
+          annotations: |
+            index:org.opencontainers.image.description=${{ env.IMAGE_DESCRIPTION }}
+            index:org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            index:org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/README.md
           labels: |
             org.opencontainers.image.version=${{ github.ref_name }}
             org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.description=Redis for Linux AMD64 and ARM64 with replication, Sentinel failover and Redis Cluster
+            org.opencontainers.image.description=${{ env.IMAGE_DESCRIPTION }}
             org.opencontainers.image.documentation=${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/README.md
       - name: Verify published indexes
         env:
@@ -90,5 +96,10 @@ jobs:
             docker buildx imagetools inspect --raw "$ref" > index.json
             test "sha256:$(sha256sum index.json | cut -d' ' -f1)" = "$DIGEST"
             jq -e '[.manifests[].platform | select(.os=="linux") | .architecture] | sort == ["amd64","arm64"]' index.json
+            jq -e --arg description "$IMAGE_DESCRIPTION" --arg source "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" '
+              .annotations["org.opencontainers.image.description"] == $description and
+              .annotations["org.opencontainers.image.source"] == $source and
+              .annotations["org.opencontainers.image.documentation"] == ($source + "/blob/" + env.GITHUB_REF_NAME + "/README.md")
+            ' index.json
             echo "Verified $ref@$DIGEST"
           done <<< "$TAGS"
