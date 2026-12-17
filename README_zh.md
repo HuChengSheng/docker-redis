@@ -1,6 +1,6 @@
 # 为 docker-gitlab 提供 Redis
 
-[English](README.md) · [构建状态](https://github.com/HuChengSheng/docker-redis/actions/workflows/build.yml) · [发布清单](maintenance/RELEASE.md)
+[English](README.md) · [构建状态](https://github.com/HuChengSheng/docker-redis/actions/workflows/build.yml) · [发布清单](maintenance/RELEASE.md) · [更新日志](Changelog.md)
 
 [正式版本](https://github.com/HuChengSheng/docker-redis/releases) · [8.12.2](https://github.com/HuChengSheng/docker-redis/releases/tag/8.12.2) · [7.4.12](https://github.com/HuChengSheng/docker-redis/releases/tag/7.4.12) · [7.2.17](https://github.com/HuChengSheng/docker-redis/releases/tag/7.2.17) · [GitHub Packages](https://github.com/HuChengSheng/docker-redis/pkgs/container/redis)
 
