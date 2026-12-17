@@ -120,7 +120,7 @@ These variables apply to the Redis service in the standalone Compose file. Comma
 
 ## Use with GitLab
 
-For a new deployment use [docker-gitlab](https://github.com/HuChengSheng/docker-gitlab/blob/master/docker-compose.yml) with Docker Compose 2.30 or later. It already selects `huchengsheng/redis:7.4.12` and [PostgreSQL 18.7](https://github.com/HuChengSheng/docker-postgresql/tree/18). Set the GitLab keys and matching database passwords before starting. Run these commands from the GitLab checkout.
+For a new deployment use [docker-gitlab](https://github.com/HuChengSheng/docker-gitlab/blob/19.6.4/docker-compose.yml) with Docker Compose 2.30 or later. It already selects `huchengsheng/redis:7.4.12` and [PostgreSQL 18.7](https://github.com/HuChengSheng/docker-postgresql/tree/18). Set the GitLab keys and matching database passwords before starting. Run these commands in the directory containing the linked Compose file.
 
 ```sh
 docker compose config --images
@@ -139,7 +139,7 @@ docker compose -f docker-compose.yml -f ../docker-redis/docker-compose.gitlab.ym
 
 For migration, retain the Compose project name and `redis-data:/data`. Check the original server version, volume and persistence mode. Back up and restore on a copy before replacing a container. An older example may have mounted `/var/lib/redis` while the data lived in an anonymous volume at `/data`. Never downgrade existing data in place.
 
-For authentication and failover use the [GitLab Sentinel guide](https://github.com/HuChengSheng/docker-gitlab/tree/master#redis-sentinel). The 19.4.12, 19.5.10 and 19.6.3 images predate [PR #13](https://github.com/HuChengSheng/docker-gitlab/pull/13). The Sentinel overlay builds an updated client and starts a separate set of volumes. It does not migrate existing keys.
+For authentication and failover use the [GitLab Sentinel guide](https://github.com/HuChengSheng/docker-gitlab/tree/master#redis-sentinel). The published GitLab images `19.4.13`, `19.5.11` and `19.6.4` do not include the authenticated Redis client and Sentinel support from [PR #13](https://github.com/HuChengSheng/docker-gitlab/pull/13). The Sentinel overlay builds an updated client and starts a separate set of volumes. It does not migrate existing keys.
 
 ## Run Redis alone
 
