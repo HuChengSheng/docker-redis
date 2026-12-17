@@ -18,6 +18,8 @@ The **7.4.12** image pins the [official Redis image](https://hub.docker.com/_/re
 
 **Network safety** — GitLab's default client connects without a password. Keep Redis on a trusted Docker network. Anyone who can reach port 6379 can read and modify data. The examples do not publish this port.
 
+The [MIT License](LICENSE) covers this repository's original code and documentation. Redis, its modules and other bundled components retain their respective licenses. [Redis licensing](https://redis.io/legal/licenses/)
+
 ## Deployment modes
 
 Run these examples from a checkout of the desired branch with Docker Compose v2. Each example uses its own project and data volumes. Use the same `-p` and `-f` options on subsequent commands. Switching examples does not migrate data. Back up existing deployments first. `down` retains the named volumes. Adding `-v` deletes them.

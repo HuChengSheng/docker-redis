@@ -18,6 +18,8 @@ docker pull ghcr.io/huchengsheng/redis:7.4.12
 
 **网络安全**　GitLab 默认使用无密码连接。请将 Redis 限制在可信的 Docker 网络内。能访问 6379 端口的客户端都可以读写数据。Compose 示例均未将此端口映射到宿主机。
 
+本仓库的原创代码和文档采用 [MIT 许可证](LICENSE)。Redis、模块及其他随镜像分发的组件各自沿用原有许可证。[Redis 许可说明](https://redis.io/legal/licenses/)
+
 ## 部署模式
 
 在所需分支的仓库目录下使用 Docker Compose v2。下列示例分别使用独立的项目名和数据卷，后续命令请沿用相同的 `-p` 和 `-f` 参数。切换示例不会自动迁移数据。已有部署请先备份。`down` 保留命名卷，加上 `-v` 会删除它们。
