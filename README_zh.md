@@ -120,7 +120,7 @@ docker compose exec -T redis redis-cli --json MODULE LIST
 
 ## 接入 GitLab
 
-新部署请使用 [docker-gitlab](https://github.com/HuChengSheng/docker-gitlab/blob/master/docker-compose.yml) 和 Docker Compose 2.30 或更新版本。该配置已选用 `huchengsheng/redis:7.4.12` 和 [PostgreSQL 18.7](https://github.com/HuChengSheng/docker-postgresql/tree/18)。先设置 GitLab 密钥及一致的数据库密码，再在 GitLab 仓库目录中执行以下命令。
+新部署请使用 [docker-gitlab](https://github.com/HuChengSheng/docker-gitlab/blob/19.6.4/docker-compose.yml) 和 Docker Compose 2.30 或更新版本。该配置已选用 `huchengsheng/redis:7.4.12` 和 [PostgreSQL 18.7](https://github.com/HuChengSheng/docker-postgresql/tree/18)。先设置 GitLab 密钥及一致的数据库密码，再在上述 Compose 文件所在目录中执行以下命令。
 
 ```sh
 docker compose config --images
@@ -139,7 +139,7 @@ docker compose -f docker-compose.yml -f ../docker-redis/docker-compose.gitlab.ym
 
 迁移时保持 Compose 项目名和 `redis-data:/data` 不变。核对原服务端版本、实际卷与持久化模式。替换容器前先备份并在副本上验证恢复。旧示例可能将卷挂载到 `/var/lib/redis`，实际数据却在 `/data` 的匿名卷中。切勿原地降级已有数据。
 
-认证和故障切换请参阅 [GitLab Sentinel 指南](https://github.com/HuChengSheng/docker-gitlab/tree/master#redis-sentinel)。19.4.12、19.5.10 和 19.6.3 镜像尚未包含 [PR #13](https://github.com/HuChengSheng/docker-gitlab/pull/13)。Sentinel 叠加配置会构建更新后的客户端，使用单独的一组数据卷，不会自动迁移已有键。
+认证和故障切换请参阅 [GitLab Sentinel 指南](https://github.com/HuChengSheng/docker-gitlab/tree/master#redis-sentinel)。已发布的 GitLab 镜像 `19.4.13`、`19.5.11` 和 `19.6.4` 尚未包含 [PR #13](https://github.com/HuChengSheng/docker-gitlab/pull/13) 中支持认证的 Redis 客户端和 Sentinel 功能。Sentinel 叠加配置会构建更新后的客户端，使用单独的一组数据卷，不会自动迁移已有键。
 
 ## 单独运行 Redis
 
